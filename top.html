@@ -49,7 +49,7 @@ Promise.all([
   const ranked = (state.ranking || []).map(id => byId[id]).filter(Boolean);
   if (state.updated) {
     const d = new Date(state.updated);
-    $('#sub').textContent = 'Ranked by everyone’s votes. The ranking updates once a day; last update ' +
+    $('#sub').textContent = 'Ranked by everyone’s votes. The ranking updates each time a player finishes. Last update: ' +
       d.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) + '.';
   }
   if (!ranked.length) {
