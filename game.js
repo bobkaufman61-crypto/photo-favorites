@@ -1,7 +1,7 @@
 {
 const HOOK = 'https://hooks.airtable.com/workflows/v1/genericWebhook/applNUEKszhxe6MTG/wflNftJKCObff9soh/wtrPIbEk7N8ZMOl37';
 const VERSION = '1';
-const SET_SHARE = 0.22;      // about one matchup in 4-5 comes from inside a set
+const SET_SHARE = 1 / 3;     // one matchup in 3 comes from inside a set
 const BATCH = 10;
 
 const $ = s => document.querySelector(s);
