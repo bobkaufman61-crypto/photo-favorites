@@ -53,3 +53,6 @@ header nav{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .view img{max-width:96vw;max-height:94vh;object-fit:contain}
 @media (max-width:600px){header .toplink.ingame{display:none}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.btn.go{background:#2f9e5a;border-color:#2f9e5a;color:#fff;font-weight:600}
+.btn.go:hover{background:#278a4d;border-color:#278a4d}
