@@ -10,12 +10,14 @@
 </head>
 <body>
 <header>
+  <a class="btn" href="index.html">Home</a>
   <h1>Photo favorites</h1>
   <nav><a class="btn primary" href="index.html">Keep playing</a></nav>
 </header>
 <main class="wrap">
   <h2>Top 30 photos</h2>
   <p class="sub" id="sub">Ranked by everyone's votes.</p>
+  <p class="sub" id="yours" hidden>Your votes will appear in the ranking within about two minutes.</p>
   <div class="grid" id="top"></div>
   <h3 class="divider" id="moreHead" hidden>More photos, in ranked order</h3>
   <div class="grid more" id="more"></div>
@@ -35,6 +37,7 @@ const card = (p, rank) => {
   fig.addEventListener('click', () => { $('#view img').src = 'img/' + p.f + '.jpg'; $('#view').classList.add('on'); });
   return fig;
 };
+if (new URLSearchParams(location.search).get('played') === '1') $('#yours').hidden = false;
 $('#view').addEventListener('click', () => $('#view').classList.remove('on'));
 document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#view').classList.remove('on'); });
 
@@ -52,7 +55,7 @@ Promise.all([
   if (!ranked.length) {
     const p = document.createElement('p');
     p.className = 'empty';
-    p.textContent = 'No ranking yet. The first ranking appears after the next daily update.';
+    p.textContent = 'No ranking yet. The first ranking appears after the first player finishes.';
     $('#top').replaceWith(p);
     return;
   }

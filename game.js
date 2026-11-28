@@ -118,9 +118,9 @@ function choose(side) {
   setTimeout(show, 180);
 }
 
-function flush() {
-  if (!queue.length) return;
-  const body = new URLSearchParams({ player, session, version: VERSION, votes: JSON.stringify(queue) });
+function flush(done) {
+  if (!queue.length && !(done && picks)) return;
+  const body = new URLSearchParams({ player, session, version: VERSION, votes: JSON.stringify(queue), done: done ? '1' : '0' });
   queue = [];
   let sent = false;
   try { sent = navigator.sendBeacon && navigator.sendBeacon(HOOK, body); } catch (e) {}
@@ -148,9 +148,12 @@ document.addEventListener('keydown', e => {
   if (e.key === 'ArrowLeft') choose('Left');
   if (e.key === 'ArrowRight') choose('Right');
 });
-$('#done').addEventListener('click', () => { flush(); location.href = 'top.html'; });
+const finish = e => { if (!picks) return; e && e.preventDefault(); flush(true); location.href = 'top.html?played=1'; };
+$('#done').addEventListener('click', finish);
+$('#toplink').addEventListener('click', finish);
+$('#home').addEventListener('click', e => { flush(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
-window.addEventListener('pagehide', flush);
+window.addEventListener('pagehide', () => flush());
 
 $('#go').disabled = true;
 load().then(() => { $('#go').disabled = false; })
