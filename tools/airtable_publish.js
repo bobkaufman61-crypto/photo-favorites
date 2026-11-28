@@ -24,10 +24,22 @@ if (String(cfg.done) !== '1') {
   if (!cur.ok) throw new Error('GitHub read failed: ' + cur.status + ' ' + (await cur.text()).slice(0, 200));
   const sha = (await cur.json()).sha;
   const put = await fetch(api, { method: 'PUT', headers, body: JSON.stringify({
-    message: 'Ranking update after a player finished (' + state.votes + ' votes)', content: btoa(json), sha,
+    message: 'Ranking update after a player finished (' + state.votes + ' votes)', content: toBase64(json), sha,
     committer: { name: 'Bob Kaufman', email: OWNER + '@users.noreply.github.com' } }) });
   if (!put.ok) throw new Error('GitHub write failed: ' + put.status + ' ' + (await put.text()).slice(0, 200));
   console.log('published: ' + state.votes + ' votes, ' + state.ranking.length + ' ranked photos');
+}
+
+function toBase64(str) {
+  const bytes = new TextEncoder().encode(str);
+  const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const a = bytes[i], b = bytes[i + 1], c = bytes[i + 2];
+    const n = (a << 16) | ((b || 0) << 8) | (c || 0);
+    out += A[(n >> 18) & 63] + A[(n >> 12) & 63] + (b === undefined ? '=' : A[(n >> 6) & 63]) + (c === undefined ? '=' : A[n & 63]);
+  }
+  return out;
 }
 
 function computeState(photos, recs) {

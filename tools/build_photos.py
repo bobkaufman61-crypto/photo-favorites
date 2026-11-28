@@ -1,6 +1,6 @@
 """Build the game's photo list and resized copies from an Airtable Photos export.
 Usage: python3 build_photos.py records.json site_dir
-Leaves out Withdraw and Delete. Sets with one remaining photo become singles.
+Leaves out Status Withdraw and Delete, and photos in the Pano group. Sets with one remaining photo become singles.
 """
 import json, os, sys, hashlib, concurrent.futures as cf, urllib.request
 from collections import defaultdict
@@ -10,6 +10,7 @@ rec_path, site = sys.argv[1], sys.argv[2]
 F_NAME, F_NUM, F_PHOTO, F_STATUS, F_SET, F_ROLE = (
     'fldUA14DWfjn3t4AC', 'fldX2vfKiQKGxlYuA', 'fldffsQSeqtCF9XXT',
     'fldz0p88FoiUjAXpf', 'fldzn6vufXNmuiodq', 'fldUJExFm2NErzqVj')
+F_GROUPS = 'fldwTy9NVxUPLbpUJ'
 os.makedirs(f'{site}/img', exist_ok=True)
 os.makedirs(f'{site}/thumb', exist_ok=True)
 
@@ -22,6 +23,9 @@ for r in recs:
         continue
     status = {c['name'] for c in (f.get(F_STATUS) or [])}
     if status & {'Withdraw', 'Delete'}:
+        continue
+    groups = {(g['name'] if isinstance(g, dict) else g) for g in (f.get(F_GROUPS) or [])}
+    if 'Pano' in groups:
         continue
     sets = f.get(F_SET) or []
     role = (f.get(F_ROLE) or {}).get('name') if isinstance(f.get(F_ROLE), dict) else None
