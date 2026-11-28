@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Photo favorites</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Photo favorites</h1>
+  <nav>
+    <span class="count" id="count"></span>
+    <button class="btn" id="done" hidden>I'm done</button>
+    <a class="toplink" id="toplink" href="top.html">Top photos</a>
+  </nav>
+</header>
+
+<section class="start" id="start">
+  <h2>Which photo do you like better?</h2>
+  <p>Click the photo you like more. A new pair appears after each click. Stop whenever you want.</p>
+  <form id="startform">
+    <label for="name">Your name</label>
+    <input id="name" autocomplete="name" maxlength="60" required>
+    <button class="btn primary" id="go" type="submit">Start</button>
+  </form>
+</section>
+
+<section class="game" id="game" hidden>
+  <div class="pair">
+    <button class="pick" id="left" aria-label="Choose the left photo"><img alt=""></button>
+    <button class="pick" id="right" aria-label="Choose the right photo"><img alt=""></button>
+  </div>
+  <div class="hint">Click a photo, or use the left and right arrow keys.</div>
+</section>
+
+<script src="game.js"></script>
+</body>
+</html>

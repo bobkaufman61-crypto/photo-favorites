@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Top photos</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Photo favorites</h1>
+  <nav><a class="btn primary" href="index.html">Keep playing</a></nav>
+</header>
+<main class="wrap">
+  <h2>Top 30 photos</h2>
+  <p class="sub" id="sub">Ranked by everyone's votes.</p>
+  <div class="grid" id="top"></div>
+  <h3 class="divider" id="moreHead" hidden>More photos, in ranked order</h3>
+  <div class="grid more" id="more"></div>
+</main>
+<div class="view" id="view"><img alt=""></div>
+<script>
+{
+const $ = s => document.querySelector(s);
+const card = (p, rank) => {
+  const fig = document.createElement('figure');
+  fig.className = 'card';
+  const img = document.createElement('img');
+  img.loading = 'lazy'; img.alt = ''; img.src = 'thumb/' + p.f + '.jpg';
+  const tag = document.createElement('span');
+  tag.className = 'rank'; tag.textContent = '#' + rank;
+  fig.append(img, tag);
+  fig.addEventListener('click', () => { $('#view img').src = 'img/' + p.f + '.jpg'; $('#view').classList.add('on'); });
+  return fig;
+};
+$('#view').addEventListener('click', () => $('#view').classList.remove('on'));
+document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#view').classList.remove('on'); });
+
+Promise.all([
+  fetch('photos.json', { cache: 'no-cache' }).then(r => r.json()),
+  fetch('state.json', { cache: 'no-cache' }).then(r => r.json()).catch(() => ({}))
+]).then(([photos, state]) => {
+  const byId = Object.fromEntries(photos.map(p => [p.id, p]));
+  const ranked = (state.ranking || []).map(id => byId[id]).filter(Boolean);
+  if (state.updated) {
+    const d = new Date(state.updated);
+    $('#sub').textContent = 'Ranked by everyone’s votes. The ranking updates once a day; last update ' +
+      d.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) + '.';
+  }
+  if (!ranked.length) {
+    const p = document.createElement('p');
+    p.className = 'empty';
+    p.textContent = 'No ranking yet. The first ranking appears after the next daily update.';
+    $('#top').replaceWith(p);
+    return;
+  }
+  ranked.slice(0, 30).forEach((p, i) => $('#top').append(card(p, i + 1)));
+  if (ranked.length > 30) {
+    $('#moreHead').hidden = false;
+    ranked.slice(30).forEach((p, i) => $('#more').append(card(p, i + 31)));
+  }
+});
+}
+</script>
+</body>
+</html>

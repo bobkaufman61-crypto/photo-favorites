@@ -1,0 +1,158 @@
+{
+const HOOK = 'https://hooks.airtable.com/workflows/v1/genericWebhook/applNUEKszhxe6MTG/wflNftJKCObff9soh/wtrPIbEk7N8ZMOl37';
+const VERSION = '1';
+const SET_SHARE = 0.22;      // about one matchup in 4-5 comes from inside a set
+const BATCH = 10;
+
+const $ = s => document.querySelector(s);
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+};
+const rand = n => Math.floor(Math.random() * n);
+const weighted = (items, wfn) => {
+  let total = 0; const ws = items.map(x => { const w = wfn(x); total += w; return w; });
+  let r = Math.random() * total;
+  for (let i = 0; i < items.length; i++) { r -= ws[i]; if (r <= 0) return items[i]; }
+  return items[items.length - 1];
+};
+
+let photos = [], state = { elo: {}, games: {}, setGames: {}, setWinner: {} };
+let singles = [], sets = {}, setIds = [];
+let player = '', session = '', seq = 0, picks = 0;
+let current = null, shownAt = 0, queue = [], recent = [], seenPairs = new Set(), busy = false;
+
+const elo = p => state.elo[p.id] ?? 1500;
+const games = p => state.games[p.id] ?? 0;
+
+async function load() {
+  photos = await (await fetch('photos.json', { cache: 'no-cache' })).json();
+  try { state = Object.assign(state, await (await fetch('state.json', { cache: 'no-cache' })).json()); } catch (e) {}
+  for (const p of photos) {
+    if (p.set) (sets[p.set] = sets[p.set] || []).push(p); else singles.push(p);
+  }
+  setIds = Object.keys(sets);
+}
+
+function setRep(id) {
+  const win = state.setWinner[id];
+  const m = sets[id];
+  return (win && m.find(p => p.id === win)) || m[rand(m.length)];
+}
+
+function okPair(a, b) {
+  if (!a || !b || a.id === b.id) return false;
+  const key = [a.id, b.id].sort().join('|');
+  if (seenPairs.has(key)) return false;
+  return !recent.includes(a.id) && !recent.includes(b.id);
+}
+
+function mainPair() {
+  const pool = singles.concat(setIds.map(setRep));
+  for (let tries = 0; tries < 40; tries++) {
+    const a = weighted(pool, p => 1 / (1 + games(p)));
+    let b;
+    if (Math.random() < 0.5) {
+      const near = pool.filter(p => p.id !== a.id)
+        .sort((x, y) => Math.abs(elo(x) - elo(a)) - Math.abs(elo(y) - elo(a))).slice(0, 25);
+      b = near[rand(near.length)];
+    } else b = pool[rand(pool.length)];
+    if (okPair(a, b)) return { a, b, round: 'Main', set: 0 };
+  }
+  return null;
+}
+
+function setPair() {
+  for (let tries = 0; tries < 40; tries++) {
+    const id = weighted(setIds, s => 1 / (1 + (state.setGames[s] || 0)));
+    const m = sets[id];
+    const a = weighted(m, p => 1 / (1 + games(p)));
+    const rest = m.filter(p => p.id !== a.id);
+    const b = rest[rand(rest.length)];
+    if (okPair(a, b)) return { a, b, round: 'Set', set: Number(id) };
+  }
+  return null;
+}
+
+function nextPair() {
+  let pr = (setIds.length && Math.random() < SET_SHARE) ? setPair() : null;
+  pr = pr || mainPair() || setPair();
+  if (!pr) { seenPairs.clear(); recent = []; pr = mainPair(); }
+  if (Math.random() < 0.5) [pr.a, pr.b] = [pr.b, pr.a];
+  return pr;
+}
+
+const imgUrl = p => 'img/' + p.f + '.jpg';
+function preload(pr) { for (const p of [pr.a, pr.b]) { const i = new Image(); i.src = imgUrl(p); } }
+
+let upcoming = null;
+function show() {
+  current = upcoming || nextPair();
+  upcoming = nextPair();
+  preload(upcoming);
+  const sides = [['#left', current.a], ['#right', current.b]];
+  for (const [sel, p] of sides) {
+    const btn = $(sel), img = btn.querySelector('img');
+    btn.classList.remove('chosen');
+    btn.classList.add('loading');
+    img.onload = () => btn.classList.remove('loading');
+    img.src = imgUrl(p);
+  }
+  shownAt = performance.now();
+  busy = false;
+}
+
+function choose(side) {
+  if (busy || !current) return;
+  busy = true;
+  const win = side === 'Left' ? current.a : current.b;
+  const lose = side === 'Left' ? current.b : current.a;
+  $(side === 'Left' ? '#left' : '#right').classList.add('chosen');
+  queue.push({ n: ++seq, w: win.num, l: lose.num, wr: win.id, lr: lose.id, side, round: current.round,
+    set: current.set, t: new Date().toISOString(), s: Math.round((performance.now() - shownAt) / 100) / 10 });
+  seenPairs.add([win.id, lose.id].sort().join('|'));
+  recent = [win.id, lose.id].concat(recent).slice(0, 4);
+  picks++;
+  $('#count').textContent = picks === 1 ? '1 pick' : picks + ' picks';
+  if (queue.length >= BATCH) flush();
+  setTimeout(show, 180);
+}
+
+function flush() {
+  if (!queue.length) return;
+  const body = new URLSearchParams({ player, session, version: VERSION, votes: JSON.stringify(queue) });
+  queue = [];
+  let sent = false;
+  try { sent = navigator.sendBeacon && navigator.sendBeacon(HOOK, body); } catch (e) {}
+  if (!sent) fetch(HOOK, { method: 'POST', mode: 'no-cors', keepalive: true, body }).catch(() => {});
+}
+
+function begin() {
+  player = $('#name').value.trim().slice(0, 60);
+  if (!player) { $('#name').focus(); return; }
+  store.set('pf-name', player);
+  session = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  $('#start').hidden = true;
+  $('#game').hidden = false;
+  $('#done').hidden = false;
+  $('#toplink').classList.add('ingame');
+  show();
+}
+
+$('#name').value = store.get('pf-name') || '';
+$('#startform').addEventListener('submit', e => { e.preventDefault(); begin(); });
+$('#left').addEventListener('click', () => choose('Left'));
+$('#right').addEventListener('click', () => choose('Right'));
+document.addEventListener('keydown', e => {
+  if ($('#game').hidden) return;
+  if (e.key === 'ArrowLeft') choose('Left');
+  if (e.key === 'ArrowRight') choose('Right');
+});
+$('#done').addEventListener('click', () => { flush(); location.href = 'top.html'; });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
+window.addEventListener('pagehide', flush);
+
+$('#go').disabled = true;
+load().then(() => { $('#go').disabled = false; })
+  .catch(() => { $('#go').textContent = 'Could not load the photos'; });
+}
