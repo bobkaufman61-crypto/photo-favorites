@@ -16,7 +16,7 @@
 </header>
 <main class="wrap">
   <h2>Top 30 photos</h2>
-  <p class="sub" id="sub">Ranked by everyone's votes.</p>
+  <p class="sub" id="sub">Ranked by everyone's votes. The number after each rank is the photo's score; every photo starts at 1500.</p>
   <p class="sub" id="yours" hidden>Your votes will appear in the ranking within about two minutes.</p>
   <div class="grid" id="top"></div>
   <h3 class="divider" id="moreHead" hidden>More photos, in ranked order</h3>
@@ -26,13 +26,13 @@
 <script>
 {
 const $ = s => document.querySelector(s);
-const card = (p, rank) => {
+const card = (p, rank, score) => {
   const fig = document.createElement('figure');
   fig.className = 'card';
   const img = document.createElement('img');
   img.loading = 'lazy'; img.alt = ''; img.src = 'thumb/' + p.f + '.jpg';
   const tag = document.createElement('span');
-  tag.className = 'rank'; tag.textContent = '#' + rank;
+  tag.className = 'rank'; tag.textContent = '#' + rank + (score != null ? '  ·  ' + Math.round(score) : '');
   fig.append(img, tag);
   fig.addEventListener('click', () => { $('#view img').src = 'img/' + p.f + '.jpg'; $('#view').classList.add('on'); });
   return fig;
@@ -49,7 +49,7 @@ Promise.all([
   const ranked = (state.ranking || []).map(id => byId[id]).filter(Boolean);
   if (state.updated) {
     const d = new Date(state.updated);
-    $('#sub').textContent = 'Ranked by everyone’s votes. The ranking updates each time a player finishes. Last update: ' +
+    $('#sub').textContent = 'Ranked by everyone’s votes. The number after each rank is the photo\u2019s score; every photo starts at 1500. The ranking updates each time a player finishes. Last update: ' +
       d.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) + '.';
   }
   if (!ranked.length) {
@@ -59,10 +59,11 @@ Promise.all([
     $('#top').replaceWith(p);
     return;
   }
-  ranked.slice(0, 30).forEach((p, i) => $('#top').append(card(p, i + 1)));
+  const sc = state.score || {};
+  ranked.slice(0, 30).forEach((p, i) => $('#top').append(card(p, i + 1, sc[p.id])));
   if (ranked.length > 30) {
     $('#moreHead').hidden = false;
-    ranked.slice(30).forEach((p, i) => $('#more').append(card(p, i + 31)));
+    ranked.slice(30).forEach((p, i) => $('#more').append(card(p, i + 31, sc[p.id])));
   }
 });
 }
