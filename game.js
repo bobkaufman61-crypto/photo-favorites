@@ -17,12 +17,12 @@ const weighted = (items, wfn) => {
   return items[items.length - 1];
 };
 
-let photos = [], state = { elo: {}, games: {}, setGames: {}, setWinner: {} };
+let photos = [], state = { score: {}, games: {}, setGames: {}, setWinner: {} };
 let singles = [], sets = {}, setIds = [];
 let player = '', session = '', seq = 0, picks = 0;
 let current = null, shownAt = 0, queue = [], recent = [], seenPairs = new Set(), busy = false;
 
-const elo = p => state.elo[p.id] ?? 1500;
+const elo = p => state.score[p.id] ?? 1500;
 const games = p => state.games[p.id] ?? 0;
 
 async function load() {

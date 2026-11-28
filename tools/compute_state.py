@@ -1,11 +1,12 @@
 """Compute the game's state.json from the Game Votes export.
 Usage: python3 compute_state.py site/photos.json votes.json site/state.json
 votes.json: Airtable list_records output for table tblfdySpAdKTGCmyq (or a plain list of records).
-Elo: everyone starts at 1500, K = 24, votes applied in time order (set and main votes alike).
+Bradley-Terry: one strength per photo fitted to all votes at once (set and main votes alike);
+order of votes does not matter.
 A set has a crowd winner once every photo in it has appeared in at least 3 set-round votes;
-the winner is the set photo with the highest Elo.
+the winner is the set photo with the highest score.
 """
-import json, sys
+import json, sys, math
 from collections import defaultdict
 from datetime import datetime, timezone
 
@@ -27,18 +28,34 @@ for r in recs:
     votes.append(dict(w=wr, l=lr, round=rnd, t=f.get(F['t']) or r.get('createdTime') or ''))
 votes.sort(key=lambda v: v['t'])
 
-elo = defaultdict(lambda: 1500.0)
+# Bradley-Terry strengths. Each photo also gets half a win and half a loss against an
+# imaginary average photo (strength 1), so a perfect record on few votes stays finite.
 games, wins = defaultdict(int), defaultdict(int)
 set_games_by_photo = defaultdict(int)
+meets = defaultdict(lambda: defaultdict(int))
 for v in votes:
     a, b = v['w'], v['l']
-    ea = 1 / (1 + 10 ** ((elo[b] - elo[a]) / 400))
-    elo[a] += 24 * (1 - ea)
-    elo[b] -= 24 * (1 - ea)
     games[a] += 1; games[b] += 1; wins[a] += 1
+    meets[a][b] += 1; meets[b][a] += 1
     if v['round'] == 'Set':
         set_games_by_photo[a] += 1; set_games_by_photo[b] += 1
-
+voted = [i for i in ids if games[i]]
+strength = {i: 1.0 for i in voted}
+for it in range(2000):
+    new = {}
+    for i in voted:
+        expected = 1.0 / (strength[i] + 1.0)          # imaginary average opponent, played once
+        for j, n in meets[i].items():
+            expected += n / (strength[i] + strength[j])
+        new[i] = (wins[i] + 0.5) / expected
+    gm = math.exp(sum(math.log(x) for x in new.values()) / max(1, len(new)))
+    new = {i: x / gm for i, x in new.items()}
+    change = max((abs(math.log(new[i] / strength[i])) for i in voted), default=0)
+    strength = new
+    if change < 1e-7:
+        break
+# score on the familiar 1500-centered scale: +400 means 10 times the strength
+score = {i: 1500 + 400 * math.log10(strength[i]) for i in voted}
 members = defaultdict(list)
 for p in photos:
     if p.get('set'):
@@ -47,12 +64,12 @@ set_games, set_winner = {}, {}
 for s, m in members.items():
     set_games[s] = sum(set_games_by_photo[i] for i in m) // 2
     if all(set_games_by_photo[i] >= 3 for i in m):
-        set_winner[s] = max(m, key=lambda i: elo[i])
+        set_winner[s] = max(m, key=lambda i: score.get(i, 1500))
 
-ranking = sorted([i for i in ids if games[i] > 0], key=lambda i: -elo[i])
+ranking = sorted([i for i in ids if games[i] > 0], key=lambda i: -score[i])
 state = dict(updated=datetime.now(timezone.utc).isoformat(timespec='seconds'),
              votes=len(votes), players=len({(r.get('cellValuesByFieldId') or r.get('fields') or {}).get(F['player']) for r in recs}),
-             elo={i: round(elo[i], 1) for i in ids if games[i]}, games={i: games[i] for i in ids if games[i]},
+             score={i: round(score[i], 1) for i in voted}, games={i: games[i] for i in ids if games[i]},
              wins={i: wins[i] for i in ids if wins[i]}, setGames=set_games, setWinner=set_winner, ranking=ranking)
 json.dump(state, open(out_path, 'w'), separators=(',', ':'))
 print('votes', len(votes), 'ranked', len(ranking), 'sets decided', len(set_winner))
