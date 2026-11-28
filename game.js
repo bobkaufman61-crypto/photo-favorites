@@ -98,6 +98,7 @@ function show() {
     img.onload = () => btn.classList.remove('loading');
     img.src = imgUrl(p);
   }
+  $('#neither').classList.remove('chosen');
   shownAt = performance.now();
   busy = false;
 }
@@ -105,10 +106,14 @@ function show() {
 function choose(side) {
   if (busy || !current) return;
   busy = true;
-  const win = side === 'Left' ? current.a : current.b;
-  const lose = side === 'Left' ? current.b : current.a;
-  $(side === 'Left' ? '#left' : '#right').classList.add('chosen');
-  queue.push({ n: ++seq, w: win.num, l: lose.num, wr: win.id, lr: lose.id, side, round: current.round,
+  const none = side === 'Neither';
+  // For "Neither", the left photo is stored as w and the right photo as l; neither one won.
+  const win = (side === 'Right') ? current.b : current.a;
+  const lose = (side === 'Right') ? current.a : current.b;
+  if (!none) $(side === 'Left' ? '#left' : '#right').classList.add('chosen');
+  else $('#neither').classList.add('chosen');
+  queue.push({ n: ++seq, w: win.num, l: lose.num, wr: win.id, lr: lose.id, side: none ? '' : side,
+    result: none ? 'Neither' : 'Picked', round: current.round,
     set: current.set, t: new Date().toISOString(), s: Math.round((performance.now() - shownAt) / 100) / 10 });
   seenPairs.add([win.id, lose.id].sort().join('|'));
   recent = [win.id, lose.id].concat(recent).slice(0, 4);
@@ -143,10 +148,12 @@ $('#name').value = store.get('pf-name') || '';
 $('#startform').addEventListener('submit', e => { e.preventDefault(); begin(); });
 $('#left').addEventListener('click', () => choose('Left'));
 $('#right').addEventListener('click', () => choose('Right'));
+$('#neither').addEventListener('click', () => choose('Neither'));
 document.addEventListener('keydown', e => {
   if ($('#game').hidden) return;
   if (e.key === 'ArrowLeft') choose('Left');
   if (e.key === 'ArrowRight') choose('Right');
+  if (e.key === 'ArrowDown') { e.preventDefault(); choose('Neither'); }
 });
 const finish = e => { if (!picks) return; e && e.preventDefault(); flush(true); location.href = 'top.html?played=1'; };
 $('#done').addEventListener('click', finish);

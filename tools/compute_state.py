@@ -2,7 +2,8 @@
 Usage: python3 compute_state.py site/photos.json votes.json site/state.json
 votes.json: Airtable list_records output for table tblfdySpAdKTGCmyq (or a plain list of records).
 Bradley-Terry: one strength per photo fitted to all votes at once (set and main votes alike);
-order of votes does not matter.
+order of votes does not matter. A "Neither" vote counts as a loss for both photos
+against an imaginary average photo (strength 1).
 A set has a crowd winner once every photo in it has appeared in at least 3 set-round votes;
 the winner is the set photo with the highest score.
 """
@@ -17,7 +18,8 @@ raw = json.load(open(votes_path))
 recs = raw['records'] if isinstance(raw, dict) else raw
 
 F = dict(wr='fldM9Eloz3K998QnC', lr='fldMgchcMRKhKZ9v6', round='fld1QfEG9rWVXRyTa',
-         set='fldQTKu3s3NgCm5rK', t='fldynvgFszV51FtWU', player='fldpi4UYeDhb5SX0A')
+         set='fldQTKu3s3NgCm5rK', t='fldynvgFszV51FtWU', player='fldpi4UYeDhb5SX0A',
+         result='flddCOvXUmvx2xXSv')
 votes = []
 for r in recs:
     f = r.get('cellValuesByFieldId') or r.get('fields') or {}
@@ -25,7 +27,8 @@ for r in recs:
     if wr not in ids or lr not in ids or wr == lr:
         continue
     rnd = f.get(F['round']); rnd = rnd.get('name') if isinstance(rnd, dict) else rnd
-    votes.append(dict(w=wr, l=lr, round=rnd, t=f.get(F['t']) or r.get('createdTime') or ''))
+    res = f.get(F['result']); res = res.get('name') if isinstance(res, dict) else res
+    votes.append(dict(w=wr, l=lr, round=rnd, neither=(res == 'Neither'), t=f.get(F['t']) or r.get('createdTime') or ''))
 votes.sort(key=lambda v: v['t'])
 
 # Bradley-Terry strengths. Each photo also gets half a win and half a loss against an
@@ -33,8 +36,12 @@ votes.sort(key=lambda v: v['t'])
 games, wins = defaultdict(int), defaultdict(int)
 set_games_by_photo = defaultdict(int)
 meets = defaultdict(lambda: defaultdict(int))
+neither = defaultdict(int)   # "Neither" votes: a loss for each photo against the imaginary average photo
 for v in votes:
     a, b = v['w'], v['l']
+    if v['neither']:
+        games[a] += 1; games[b] += 1; neither[a] += 1; neither[b] += 1
+        continue
     games[a] += 1; games[b] += 1; wins[a] += 1
     meets[a][b] += 1; meets[b][a] += 1
     if v['round'] == 'Set':
@@ -44,7 +51,7 @@ strength = {i: 1.0 for i in voted}
 for it in range(2000):
     new = {}
     for i in voted:
-        expected = 1.0 / (strength[i] + 1.0)          # imaginary average opponent, played once
+        expected = (1.0 + neither[i]) / (strength[i] + 1.0)   # imaginary average opponent: once as a prior, plus each Neither
         for j, n in meets[i].items():
             expected += n / (strength[i] + strength[j])
         new[i] = (wins[i] + 0.5) / expected
@@ -70,6 +77,6 @@ ranking = sorted([i for i in ids if games[i] > 0], key=lambda i: -score[i])
 state = dict(updated=datetime.now(timezone.utc).isoformat(timespec='seconds'),
              votes=len(votes), players=len({(r.get('cellValuesByFieldId') or r.get('fields') or {}).get(F['player']) for r in recs}),
              score={i: round(score[i], 1) for i in voted}, games={i: games[i] for i in ids if games[i]},
-             wins={i: wins[i] for i in ids if wins[i]}, setGames=set_games, setWinner=set_winner, ranking=ranking)
+             wins={i: wins[i] for i in ids if wins[i]}, neither={i: neither[i] for i in ids if neither[i]}, setGames=set_games, setWinner=set_winner, ranking=ranking)
 json.dump(state, open(out_path, 'w'), separators=(',', ':'))
 print('votes', len(votes), 'ranked', len(ranking), 'sets decided', len(set_winner))

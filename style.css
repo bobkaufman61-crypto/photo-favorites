@@ -37,7 +37,9 @@ body.play>.start{overflow:auto}
 .pick:hover img{opacity:.92}
 .pick.chosen{outline:3px solid var(--accent);outline-offset:-3px}
 .pick.loading img{opacity:0}
-.hint{flex:none;text-align:center;color:var(--dim);font-size:13px;padding:0 0 10px}
+.below{flex:none;display:flex;flex-direction:column;align-items:center;gap:6px;padding:0 0 10px}
+#neither.chosen{border-color:var(--accent);outline:2px solid var(--accent)}
+.hint{flex:none;text-align:center;color:var(--dim);font-size:13px;padding:0 8px}
 @media (max-width:700px) and (orientation:portrait){
   .pair{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr)}
 }
