@@ -18,6 +18,20 @@ if (String(cfg.done) !== '1') {
     neither: r.getCellValueAsString('flddCOvXUmvx2xXSv') === 'Neither'
   }));
   const state = computeState(photos, recs);
+
+  // Write each photo's Elo into the Photos table (field Faceoff Elo); only rows whose value changes.
+  const photosTable = base.getTable('tblkU3EgWnzg7hBoZ');
+  const ELO = 'fldyC4rpId2SumHDp';
+  const pq = await photosTable.selectRecordsAsync({ fields: [ELO] });
+  const changes = [];
+  for (const r of pq.records) {
+    const want = state.score[r.id] != null ? Math.round(state.score[r.id]) : null;
+    const have = r.getCellValue(ELO);
+    if (want !== (have == null ? null : have)) changes.push({ id: r.id, fields: { [ELO]: want } });
+  }
+  for (let i = 0; i < changes.length; i += 50) await photosTable.updateRecordsAsync(changes.slice(i, i + 50));
+  console.log('Faceoff Elo updated on ' + changes.length + ' photos');
+
   const json = JSON.stringify(state);
   const api = 'https://api.github.com/repos/' + OWNER + '/' + REPO + '/contents/' + PATH;
   const headers = { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'airtable-photo-favorites' };
