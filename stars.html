@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Star check – Bob's Photo Faceoff</title>
+<link rel="stylesheet" href="style.css">
+<style>
+.grid.st{grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
+.st figure{margin:0}
+.st .card{aspect-ratio:4/3}
+.st figcaption{font-size:13px;color:var(--dim);padding:5px 2px 0;line-height:1.4}
+.st figcaption b{color:var(--ink)}
+</style>
+</head>
+<body>
+<header>
+  <a class="btn" href="index.html">Home</a>
+  <h1>Star check</h1>
+  <nav><a class="btn" href="top.html">Top photos</a></nav>
+</header>
+<main class="wrap">
+  <p class="sub" id="sub"></p>
+  <h3 class="divider">3-star photos holding up against the 4-stars</h3>
+  <div class="grid st" id="up"></div>
+  <h3 class="divider">3-star photos close to the 4-stars</h3>
+  <div class="grid st" id="close"></div>
+  <h3 class="divider">3-star photos clearly behind the 4-stars</h3>
+  <div class="grid st" id="behind"></div>
+  <h3 class="divider">3-star photos without enough votes yet</h3>
+  <div class="grid st" id="few"></div>
+  <h3 class="divider">Unstarred photos scoring at or above the typical 3-star photo</h3>
+  <div class="grid st" id="rise"></div>
+</main>
+<div class="view" id="view"><img alt=""></div>
+<script>
+{
+const $ = s => document.querySelector(s);
+const MIN3 = 8, MIN0 = 5;
+$('#view').addEventListener('click', () => $('#view').classList.remove('on'));
+const pct = (arr, q) => { const a = arr.slice().sort((x, y) => x - y); if (!a.length) return null; return a[Math.min(a.length - 1, Math.floor(q * a.length))]; };
+const card = (p, score, games, note) => {
+  const fig = document.createElement('figure');
+  const box = document.createElement('div'); box.className = 'card';
+  const img = document.createElement('img'); img.loading = 'lazy'; img.alt = ''; img.src = 'thumb/' + p.f + '.jpg';
+  box.append(img);
+  box.addEventListener('click', () => { $('#view img').src = 'img/' + p.f + '.jpg'; $('#view').classList.add('on'); });
+  const cap = document.createElement('figcaption');
+  cap.innerHTML = '<b></b><br>';
+  cap.querySelector('b').textContent = p.num;
+  cap.append((score != null ? 'Elo ' + Math.round(score) : 'no votes') + ' · ' + games + (games === 1 ? ' vote' : ' votes') + (note ? ' · ' + note : '') + (p.set ? ' · Set ' + p.set : ''));
+  fig.append(box, cap);
+  return fig;
+};
+Promise.all([
+  fetch('photos.json', { cache: 'no-cache' }).then(r => r.json()),
+  fetch('state.json', { cache: 'no-cache' }).then(r => r.json()).catch(() => ({}))
+]).then(([photos, state]) => {
+  const sc = state.score || {}, gm = state.games || {};
+  const fourScores = photos.filter(p => p.st === 4 && sc[p.id] != null && (gm[p.id] || 0) >= MIN3).map(p => sc[p.id]);
+  const bar = pct(fourScores, 0.25);                 // the lower quarter of the 4-stars
+  const threeScores = photos.filter(p => p.st === 3 && (gm[p.id] || 0) >= MIN3).map(p => sc[p.id]);
+  const mid3 = pct(threeScores, 0.5);
+  $('#sub').textContent = 'A 3-star photo is “holding up” when its Elo reaches the lower quarter of the 4-star photos (' +
+    (bar == null ? 'not enough votes yet' : 'Elo ' + Math.round(bar)) + '), “close” within 75 points below that, and “clearly behind” beyond 75 points. ' +
+    'A photo needs ' + MIN3 + ' votes before it is judged. ' +
+    (state.updated ? 'Votes up to ' + new Date(state.updated).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) + ' (' + state.votes + ' votes).' : '');
+  const threes = photos.filter(p => p.st === 3).sort((a, b) => (sc[b.id] ?? 0) - (sc[a.id] ?? 0));
+  for (const p of threes) {
+    const g = gm[p.id] || 0, s = sc[p.id];
+    let where = 'few';
+    if (g >= MIN3 && bar != null) where = s >= bar ? 'up' : s >= bar - 75 ? 'close' : 'behind';
+    $('#' + where).append(card(p, s, g));
+  }
+  if (mid3 != null) photos.filter(p => !p.st && (gm[p.id] || 0) >= MIN0 && sc[p.id] >= mid3)
+    .sort((a, b) => sc[b.id] - sc[a.id]).forEach(p => $('#rise').append(card(p, sc[p.id], gm[p.id] || 0)));
+  for (const id of ['up', 'close', 'behind', 'few', 'rise']) if (!$('#' + id).children.length) {
+    const e = document.createElement('p'); e.className = 'empty'; e.textContent = 'None yet.'; $('#' + id).replaceWith(e);
+  }
+});
+}
+</script>
+</body>
+</html>

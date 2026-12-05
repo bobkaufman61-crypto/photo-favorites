@@ -1,7 +1,11 @@
 {
 const HOOK = 'https://hooks.airtable.com/workflows/v1/genericWebhook/applNUEKszhxe6MTG/wflNftJKCObff9soh/wtrPIbEk7N8ZMOl37';
-const VERSION = '1';
-const SET_SHARE = 1 / 3;     // one matchup in 3 comes from inside a set
+const VERSION = '2';
+// Matchup mix, out of 10: inside a set 3, 3-star against 4-star 3, look-alike 2, unstarred against 3-star 2.
+// A kind with nothing to offer (for example no look-alike groups yet) is skipped and the others share its turns.
+const MIX = { set: 3, three4: 3, look: 2, rise: 2 };
+// Sets Bob finds hard to decide come up 4 times as often as other sets.
+const HARD_SETS = new Set(['76', '46', '69', '90', '91', '96', '102', '177', '196', '200', '202', '203', '205']);
 const BATCH = 10;
 
 const $ = s => document.querySelector(s);
@@ -18,7 +22,8 @@ const weighted = (items, wfn) => {
 };
 
 let photos = [], state = { score: {}, games: {}, setGames: {}, setWinner: {} };
-let singles = [], sets = {}, setIds = [];
+let singles = [], sets = {}, setIds = [], byId = {};
+let threes = [], fours = [], risers = [], looks = [];
 let player = '', session = '', seq = 0, picks = 0;
 let current = null, shownAt = 0, queue = [], recent = [], seenPairs = new Set(), busy = false;
 
@@ -32,7 +37,17 @@ async function load() {
     if (p.set) (sets[p.set] = sets[p.set] || []).push(p); else singles.push(p);
   }
   setIds = Object.keys(sets);
+  byId = Object.fromEntries(photos.map(p => [p.id, p]));
+  threes = photos.filter(p => p.st === 3);
+  fours = photos.filter(p => p.st === 4);
+  // unstarred photos that stand for their set: singles, and set photos not marked Alternate
+  risers = photos.filter(p => !p.st && (!p.set || p.role !== 'Alternate'));
+  try {
+    const g = await (await fetch('lookalike.json', { cache: 'no-cache' })).json();
+    looks = g.map(ids => ids.map(i => byId[i]).filter(Boolean)).filter(m => m.length >= 2);
+  } catch (e) { looks = []; }
 }
+const sameSet = (a, b) => a.set && a.set === b.set;
 
 function setRep(id) {
   const win = state.setWinner[id];
@@ -47,16 +62,33 @@ function okPair(a, b) {
   return !recent.includes(a.id) && !recent.includes(b.id);
 }
 
-function mainPair() {
-  const pool = singles.concat(setIds.map(setRep));
+function threeFourPair() {
+  if (!threes.length || !fours.length) return null;
   for (let tries = 0; tries < 40; tries++) {
-    const a = weighted(pool, p => 1 / (1 + games(p)));
-    let b;
-    if (Math.random() < 0.5) {
-      const near = pool.filter(p => p.id !== a.id)
-        .sort((x, y) => Math.abs(elo(x) - elo(a)) - Math.abs(elo(y) - elo(a))).slice(0, 25);
-      b = near[rand(near.length)];
-    } else b = pool[rand(pool.length)];
+    const a = weighted(threes, p => 1 / Math.pow(1 + games(p), 2));
+    const b = weighted(fours, p => 1 / (1 + games(p)));
+    if (!sameSet(a, b) && okPair(a, b)) return { a, b, round: 'Main', set: 0 };
+  }
+  return null;
+}
+
+function risePair() {
+  if (!risers.length || !threes.length) return null;
+  for (let tries = 0; tries < 40; tries++) {
+    const a = weighted(risers, p => 1 / Math.pow(1 + games(p), 2));
+    const b = threes[rand(threes.length)];
+    if (!sameSet(a, b) && okPair(a, b)) return { a, b, round: 'Main', set: 0 };
+  }
+  return null;
+}
+
+function lookPair() {
+  if (!looks.length) return null;
+  for (let tries = 0; tries < 40; tries++) {
+    const m = looks[rand(looks.length)];
+    const a = weighted(m, p => 1 / (1 + games(p)));
+    const rest = m.filter(p => p.id !== a.id && !sameSet(a, p));
+    const b = rest[rand(rest.length)];
     if (okPair(a, b)) return { a, b, round: 'Main', set: 0 };
   }
   return null;
@@ -64,7 +96,7 @@ function mainPair() {
 
 function setPair() {
   for (let tries = 0; tries < 40; tries++) {
-    const id = weighted(setIds, s => 1 / (1 + (state.setGames[s] || 0)));
+    const id = weighted(setIds, s => (HARD_SETS.has(s) ? 4 : 1) / (1 + (state.setGames[s] || 0)));
     const m = sets[id];
     const a = weighted(m, p => 1 / (1 + games(p)));
     const rest = m.filter(p => p.id !== a.id);
@@ -74,10 +106,16 @@ function setPair() {
   return null;
 }
 
+const MAKERS = { set: () => setIds.length ? setPair() : null, three4: threeFourPair, look: lookPair, rise: risePair };
 function nextPair() {
-  let pr = (setIds.length && Math.random() < SET_SHARE) ? setPair() : null;
-  pr = pr || mainPair() || setPair();
-  if (!pr) { seenPairs.clear(); recent = []; pr = mainPair(); }
+  const kinds = Object.keys(MIX).slice();
+  let pr = null;
+  while (!pr && kinds.length) {
+    const k = weighted(kinds, x => MIX[x]);
+    pr = MAKERS[k]();
+    if (!pr) kinds.splice(kinds.indexOf(k), 1);
+  }
+  if (!pr) { seenPairs.clear(); recent = []; pr = threeFourPair() || risePair() || setPair(); }
   if (Math.random() < 0.5) [pr.a, pr.b] = [pr.b, pr.a];
   return pr;
 }
