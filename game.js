@@ -25,7 +25,8 @@ let photos = [], state = { score: {}, games: {}, setGames: {}, setWinner: {} };
 let singles = [], sets = {}, setIds = [], byId = {};
 let threes = [], fours = [], risers = [], looks = [];
 let player = '', session = '', seq = 0, picks = 0;
-let current = null, shownAt = 0, queue = [], recent = [], seenPairs = new Set(), busy = false;
+// used: every photo already shown to this player. No photo comes back until every photo in the game has been shown once.
+let current = null, shownAt = 0, queue = [], used = new Set(), busy = false;
 
 const elo = p => state.score[p.id] ?? 1500;
 const games = p => state.games[p.id] ?? 0;
@@ -55,37 +56,38 @@ function setRep(id) {
   return (win && m.find(p => p.id === win)) || m[rand(m.length)];
 }
 
+const fresh = list => list.filter(p => !used.has(p.id));
 function okPair(a, b) {
-  if (!a || !b || a.id === b.id) return false;
-  const key = [a.id, b.id].sort().join('|');
-  if (seenPairs.has(key)) return false;
-  return !recent.includes(a.id) && !recent.includes(b.id);
+  return !!(a && b && a.id !== b.id && !used.has(a.id) && !used.has(b.id));
 }
 
 function threeFourPair() {
-  if (!threes.length || !fours.length) return null;
+  const T = fresh(threes), F = fresh(fours);
+  if (!T.length || !F.length) return null;
   for (let tries = 0; tries < 40; tries++) {
-    const a = weighted(threes, p => 1 / Math.pow(1 + games(p), 2));
-    const b = weighted(fours, p => 1 / (1 + games(p)));
+    const a = weighted(T, p => 1 / Math.pow(1 + games(p), 2));
+    const b = weighted(F, p => 1 / (1 + games(p)));
     if (!sameSet(a, b) && okPair(a, b)) return { a, b, round: 'Main', set: 0 };
   }
   return null;
 }
 
 function risePair() {
-  if (!risers.length || !threes.length) return null;
+  const R = fresh(risers), T = fresh(threes);
+  if (!R.length || !T.length) return null;
   for (let tries = 0; tries < 40; tries++) {
-    const a = weighted(risers, p => 1 / Math.pow(1 + games(p), 2));
-    const b = threes[rand(threes.length)];
+    const a = weighted(R, p => 1 / Math.pow(1 + games(p), 2));
+    const b = T[rand(T.length)];
     if (!sameSet(a, b) && okPair(a, b)) return { a, b, round: 'Main', set: 0 };
   }
   return null;
 }
 
 function lookPair() {
-  if (!looks.length) return null;
+  const L = looks.map(fresh).filter(m => m.length >= 2);
+  if (!L.length) return null;
   for (let tries = 0; tries < 40; tries++) {
-    const m = looks[rand(looks.length)];
+    const m = L[rand(L.length)];
     const a = weighted(m, p => 1 / (1 + games(p)));
     const rest = m.filter(p => p.id !== a.id && !sameSet(a, p));
     const b = rest[rand(rest.length)];
@@ -95,9 +97,11 @@ function lookPair() {
 }
 
 function setPair() {
+  const ids = setIds.filter(s => fresh(sets[s]).length >= 2);
+  if (!ids.length) return null;
   for (let tries = 0; tries < 40; tries++) {
-    const id = weighted(setIds, s => (HARD_SETS.has(s) ? 4 : 1) / (1 + (state.setGames[s] || 0)));
-    const m = sets[id];
+    const id = weighted(ids, s => (HARD_SETS.has(s) ? 4 : 1) / (1 + (state.setGames[s] || 0)));
+    const m = fresh(sets[id]);
     const a = weighted(m, p => 1 / (1 + games(p)));
     const rest = m.filter(p => p.id !== a.id);
     const b = rest[rand(rest.length)];
@@ -107,7 +111,7 @@ function setPair() {
 }
 
 const MAKERS = { set: () => setIds.length ? setPair() : null, three4: threeFourPair, look: lookPair, rise: risePair };
-function nextPair() {
+function tryKinds() {
   const kinds = Object.keys(MIX).slice();
   let pr = null;
   while (!pr && kinds.length) {
@@ -115,7 +119,18 @@ function nextPair() {
     pr = MAKERS[k]();
     if (!pr) kinds.splice(kinds.indexOf(k), 1);
   }
-  if (!pr) { seenPairs.clear(); recent = []; pr = threeFourPair() || risePair() || setPair(); }
+  return pr;
+}
+function nextPair() {
+  let pr = tryKinds();
+  // Every photo that can still make a pair has been shown: start a new round of the whole game.
+  // The two photos on screen and the pair waiting behind them stay out of the first pair of the new round.
+  if (!pr) {
+    const keep = [current, upcoming].filter(Boolean).flatMap(x => [x.a.id, x.b.id]);
+    used = new Set(keep);
+    pr = tryKinds();
+  }
+  used.add(pr.a.id); used.add(pr.b.id);
   if (Math.random() < 0.5) [pr.a, pr.b] = [pr.b, pr.a];
   return pr;
 }
@@ -153,8 +168,6 @@ function choose(side) {
   queue.push({ n: ++seq, w: win.num, l: lose.num, wr: win.id, lr: lose.id, side: none ? '' : side,
     result: none ? 'Neither' : 'Picked', round: current.round,
     set: current.set, t: new Date().toISOString(), s: Math.round((performance.now() - shownAt) / 100) / 10 });
-  seenPairs.add([win.id, lose.id].sort().join('|'));
-  recent = [win.id, lose.id].concat(recent).slice(0, 4);
   picks++;
   $('#count').textContent = picks === 1 ? '1 pick' : picks + ' picks';
   if (queue.length >= BATCH) flush();
